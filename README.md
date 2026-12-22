@@ -189,7 +189,7 @@ Uploaded display PDFs are stored in `public/raw/` and their entries are managed 
 
 ## Work center filter
 
-The schedule page has a fixed sidebar listing every work center in the current report. Tapping a WC solos it (first tap); subsequent taps toggle additional WCs in or out. Tapping the sole active WC resets to showing all. The **All** button at the top also resets to the full view.
+The schedule page has a fixed sidebar listing every work center in the current report. Tapping a WC solos it (first tap); subsequent taps toggle additional WCs in or out. Tapping the sole active WC resets to showing all. The **All** button at the top also resets to the full view. Next to it, a **Dept** dropdown is a quick-filter shortcut: picking a department narrows the selection straight to that department's work centers in one step, same as tapping each of its WCs individually.
 
 ## Schedule window
 
@@ -201,11 +201,9 @@ Below the work center filter, two independent controls narrow what's displayed �
 
 ## Print report
 
-Below Schedule Mode, **Print Report** lets you pick one or more work centers and print a physical copy — a run list to hand to a station rather than something read off the screen.
+Below Schedule Mode, **Print Report** prints a physical copy of what's currently on screen — a run list to hand to a station rather than something read off the screen.
 
-Tapping a work center toggles it in or out of the print selection (independent of the Work Center filter above it); **Print** opens the browser's print dialog once at least one is selected. The selection isn't saved across reloads — it's a one-off choice, not a display preference like the other sidebar controls.
-
-What prints mirrors what's currently on screen: the Schedule Window and Schedule Mode filters still apply, so printing "1 Week" + WC Dispatch prints only the jobs that filter leaves visible. By default, work centers flow continuously and a page break occurs only where content overflows. Enable **One page per workcenter** (saved per browser) to start each selected work center on its own page. In that mode, the report header repeats on every work center's first page.
+What prints mirrors what's currently on screen: the Work Center filter, Schedule Window, and Schedule Mode all still apply, so narrowing to a department up in the Work Center filter and printing afterward prints only that department's work centers, and printing "1 Week" + WC Dispatch prints only the jobs that filter leaves visible. **Print** opens the browser's print dialog, and is disabled whenever the Work Center filter has nothing active. By default, work centers flow continuously and a page break occurs only where content overflows. Enable **One page per workcenter** (saved per browser) to start each selected work center on its own page. In that mode, the report header repeats on every work center's first page.
 
 Always prints Letter landscape — the print dialog's own Orientation control won't offer Portrait, because the page-number pagination (below) has to assume one fixed page size to stay accurate, and nothing in JS can read back whatever orientation the print dialog actually ends up using.
 

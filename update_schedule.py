@@ -908,6 +908,17 @@ thead th{{position:sticky;top:0;z-index:20;background:#0d0d20;color:#7799ff;font
     const stored = localStorage.getItem('sidebar_collapsed');
     collapsed = new Set(stored !== null ? JSON.parse(stored) : DEFAULT_COLLAPSED);
   }} catch(e) {{ collapsed = new Set(DEFAULT_COLLAPSED); }}
+  // Work Centers' and Print Report's data-toggle keys changed when the dept
+  // selector moved and the print work-center list was removed -- translate
+  // anything stored under the old key so an existing collapse/expand choice
+  // isn't silently dropped just because the section got rebuilt.
+  const RENAMED_TOGGLE_KEYS = {{
+    'wc-all,wc-list': 'wc-controls,wc-list',
+    'print-select-row,print-list,print-pagebreak-opt,print-btn': 'print-pagebreak-opt,print-btn',
+  }};
+  Object.entries(RENAMED_TOGGLE_KEYS).forEach(([oldKey, newKey]) => {{
+    if(collapsed.has(oldKey)){{ collapsed.delete(oldKey); collapsed.add(newKey); }}
+  }});
   function persist(){{
     try {{ localStorage.setItem('sidebar_collapsed', JSON.stringify([...collapsed])); }} catch(e) {{}}
   }}
@@ -1048,11 +1059,24 @@ const activeWCs = new Set();
 let allWCs = [];
 
 function buildSidebar(){{
+  const prevAllWCs = allWCs;
   allWCs = [...new Set(
     [...document.querySelectorAll('#wrap tbody .section-hdr')].map(tr => tr.dataset.wc).filter(Boolean)
   )];
-  activeWCs.clear();
-  allWCs.forEach(wc => activeWCs.add(wc));
+  // A deliberate narrowing (fewer than every WC active -- via a wc-btn, the
+  // dept quick-filter, or Print) must survive a live schedule refresh, since
+  // Print now reads activeWCs directly: wiping it back to "everything" on
+  // every poll could silently broaden an operator's narrowed print run the
+  // moment a new generation lands between selecting and clicking Print.
+  // Only reset to "everything" on first load or when nothing was narrowed to
+  // begin with, so newly-appearing WCs still default to visible/printable.
+  const wasNarrowed = prevAllWCs.length > 0 && activeWCs.size < prevAllWCs.length;
+  if(wasNarrowed){{
+    for (const wc of [...activeWCs]) if (!allWCs.includes(wc)) activeWCs.delete(wc);
+  }} else {{
+    activeWCs.clear();
+    allWCs.forEach(wc => activeWCs.add(wc));
+  }}
   const list = document.getElementById('wc-list');
   list.innerHTML = '';
   allWCs.forEach(wc => {{
