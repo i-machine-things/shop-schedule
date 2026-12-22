@@ -690,15 +690,6 @@ body{{background:#07070f;color:#ddd;font-family:'Courier New',monospace;font-siz
 .print-opt{{display:flex;align-items:center;gap:6px;margin:2px 8px 6px;padding:0 4px;
             font-size:10px;color:#888;letter-spacing:1px;text-transform:uppercase;cursor:pointer}}
 .print-opt input{{cursor:pointer}}
-#print-select-row{{display:flex;gap:4px;margin:2px 8px 6px}}
-#print-select-all,#print-deselect-all{{flex:0 0 auto;padding:4px 8px;background:transparent;
-                    border:1px solid #4af;color:#4af;cursor:pointer;font-family:inherit;
-                    font-size:10px;letter-spacing:1px;text-transform:uppercase}}
-#print-select-all:hover,#print-deselect-all:hover{{background:#1a2a44}}
-#print-select-dept{{flex:1 1 auto;min-width:0;background:#0d1a2b;border:1px solid #222;
-                     color:#888;font-family:inherit;font-size:10px;padding:4px;cursor:pointer}}
-#print-list{{display:flex;flex-direction:column;gap:2px;padding:0 8px 8px;
-             max-height:240px;overflow-y:auto}}
 #print-btn{{margin:2px 8px 8px;padding:5px 4px;background:transparent;border:1px solid #4af;
          color:#4af;cursor:pointer;font-family:inherit;font-size:11px;
          letter-spacing:1px;text-transform:uppercase}}
@@ -754,9 +745,6 @@ thead th{{position:sticky;top:0;z-index:20;background:#0d0d20;color:#7799ff;font
 [data-theme="light"] .view-btn.active{{background:#dde4f0;border-color:#0066cc;color:#0066cc}}
 [data-theme="light"] .view-btn:hover{{background:#c8d8f0;color:#111;border-color:#0066cc}}
 [data-theme="light"] .print-opt{{color:#555}}
-[data-theme="light"] #print-select-all,[data-theme="light"] #print-deselect-all{{border-color:#0066cc;color:#0066cc}}
-[data-theme="light"] #print-select-all:hover,[data-theme="light"] #print-deselect-all:hover{{background:#c0d8f0}}
-[data-theme="light"] #print-select-dept{{background:#dde4f0;border-color:#ccc;color:#555}}
 [data-theme="light"] #print-btn{{border-color:#0066cc;color:#0066cc}}
 [data-theme="light"] #print-btn:hover{{background:#c0d8f0}}
 [data-theme="light"] #print-btn:disabled:hover{{background:transparent}}
@@ -867,14 +855,8 @@ thead th{{position:sticky;top:0;z-index:20;background:#0d0d20;color:#7799ff;font
   <div id="view-list"></div>
   <div class="sidebar-hdr" data-toggle="mode-list">Schedule Mode<span class="chev">&#9662;</span></div>
   <div id="mode-list"></div>
-  <div class="sidebar-hdr" data-toggle="print-select-row,print-list,print-pagebreak-opt,print-btn">"""
+  <div class="sidebar-hdr" data-toggle="print-pagebreak-opt,print-btn">"""
         f"""Print Report<span class="chev">&#9662;</span></div>
-  <div id="print-select-row">
-    <button id="print-select-all">All</button>
-    <button id="print-deselect-all">None</button>
-    <select id="print-select-dept"><option value="">Dept&hellip;</option></select>
-  </div>
-  <div id="print-list"></div>
   <label id="print-pagebreak-opt" class="print-opt">
     <input type="checkbox" id="print-pagebreak">
     One page per workcenter
@@ -908,11 +890,12 @@ thead th{{position:sticky;top:0;z-index:20;background:#0d0d20;color:#7799ff;font
 // Persisted per section like the theme toggle, since this is a standing
 // display preference rather than a one-off choice.
 (function(){{
-  // Print Report starts collapsed by default (a shop can have dozens of work
-  // centers, making it by far the tallest section) -- everything else starts
-  // expanded. Only applies on a first visit with nothing stored yet; once the
-  // user has toggled anything, their own choice always wins.
-  const DEFAULT_COLLAPSED = ['print-select-row,print-list,print-pagebreak-opt,print-btn'];
+  // Nothing starts collapsed by default -- every section is short enough
+  // (Print Report included, now that it just reuses the Work Centers
+  // filter instead of keeping its own list) to leave expanded on a first
+  // visit. Only applies when nothing is stored yet; once the user has
+  // toggled anything, their own choice always wins.
+  const DEFAULT_COLLAPSED = [];
   let collapsed;
   try {{
     const stored = localStorage.getItem('sidebar_collapsed');
@@ -1015,7 +998,7 @@ function applyPendingUpdate() {{
   if (newPrintOutput) document.querySelector('#print-output').innerHTML = newPrintOutput.innerHTML;
   loopReady = false;
   buildSidebar();
-  buildPrintList();
+  syncButtons();
   renderBarcodes();
   applyFilter();
   wrap.scrollTop = 0;
@@ -1158,77 +1141,6 @@ function renderBarcodes(){{
       ? `<span class="p-barcode-num">${{el.dataset.code}}</span>` : '';
     el.outerHTML = code128Svg(el.dataset.code, 1, 10) + valueHtml;
   }});
-}}
-
-// Print Report -- "mirror the screen": prints only rows already visible
-// under the current Schedule Window/Mode filter, restricted to the work
-// centers selected here. Independent multi-select; not persisted, since
-// it's a deliberate per-print choice rather than a display preference
-// like the other sidebar controls.
-const printWCs = new Set();
-
-function buildPrintList(){{
-  for (const wc of [...printWCs]) if (!allWCs.includes(wc)) printWCs.delete(wc);
-  const list = document.getElementById('print-list');
-  list.innerHTML = '';
-  allWCs.forEach(wc => {{
-    const btn = document.createElement('button');
-    btn.className = 'view-btn' + (printWCs.has(wc) ? ' active' : '');
-    btn.textContent = wc;
-    btn.addEventListener('click', () => {{
-      if(printWCs.has(wc)) printWCs.delete(wc); else printWCs.add(wc);
-      btn.classList.toggle('active', printWCs.has(wc));
-      syncPrintButton();
-    }});
-    list.appendChild(btn);
-  }});
-  syncPrintButton();
-
-  // Department -> its work centers, straight off the print-output sections
-  // (same source the print selection itself reads), so "select dept" always
-  // matches whatever work centers are actually on the page right now.
-  const deptToWCs = new Map();
-  document.querySelectorAll('#print-output .print-section').forEach(sec => {{
-    const dept = sec.dataset.dept;
-    if(!dept) return;
-    if(!deptToWCs.has(dept)) deptToWCs.set(dept, new Set());
-    deptToWCs.get(dept).add(sec.dataset.wc);
-  }});
-  const deptSelect = document.getElementById('print-select-dept');
-  deptSelect.innerHTML = '<option value="">Dept&hellip;</option>';
-  [...deptToWCs.keys()].sort().forEach(dept => {{
-    const opt = document.createElement('option');
-    opt.value = dept;
-    opt.textContent = dept;
-    deptSelect.appendChild(opt);
-  }});
-  deptSelect.onchange = () => {{
-    const wcs = deptToWCs.get(deptSelect.value);
-    if(wcs) wcs.forEach(wc => printWCs.add(wc));
-    deptSelect.value = '';
-    syncPrintListButtons();
-  }};
-}}
-
-function syncPrintListButtons(){{
-  document.querySelectorAll('#print-list .view-btn').forEach(btn => {{
-    btn.classList.toggle('active', printWCs.has(btn.textContent));
-  }});
-  syncPrintButton();
-}}
-
-document.getElementById('print-select-all').addEventListener('click', () => {{
-  allWCs.forEach(wc => printWCs.add(wc));
-  syncPrintListButtons();
-}});
-
-document.getElementById('print-deselect-all').addEventListener('click', () => {{
-  printWCs.clear();
-  syncPrintListButtons();
-}});
-
-function syncPrintButton(){{
-  document.getElementById('print-btn').disabled = printWCs.size === 0;
 }}
 
 // Off by default: the real Foreman's Report lets work centers flow
@@ -1411,8 +1323,7 @@ document.getElementById('print-btn').addEventListener('click', () => {{
     let total = 0;
     let anyVisible = false;
     sec.querySelectorAll('.print-row').forEach(tr => {{
-      const visible = printWCs.has(tr.dataset.wc) &&
-        matchesWindowAndMode(tr.dataset.wc, tr.dataset.start, tr.dataset.currwc);
+      const visible = isVisible(tr.dataset.wc, tr.dataset.start, tr.dataset.currwc);
       tr.classList.toggle('hidden-section', !visible);
       if(visible){{
         anyVisible = true;
@@ -1431,6 +1342,10 @@ function syncButtons(){{
   document.querySelectorAll('.wc-btn').forEach(btn => {{
     btn.classList.toggle('active', activeWCs.has(btn.dataset.wc));
   }});
+  // Print Report no longer has its own work-center selection -- it mirrors
+  // activeWCs directly, so disable Print the same way an empty print-list
+  // selection used to.
+  document.getElementById('print-btn').disabled = activeWCs.size === 0;
 }}
 
 // Schedule Window -- local (per-device) setting stored in localStorage,
@@ -1513,13 +1428,10 @@ function setScheduleMode(m){{
 // ANDed filters -- WC Dispatch narrows whatever date window is already
 // selected (e.g. "1 Week" + WC Dispatch = ready-to-run jobs due within a
 // week) rather than replacing it.
-// matchesWindowAndMode() is shared by applyFilter() (the on-screen table) and
-// the Print Report handler (the separate #print-output layout) so the
-// Schedule Window/Mode half of "mirror the screen" can't drift out of sync.
-// The Work Center filter is deliberately NOT part of that shared check --
-// Print Report has its own independent work-center selection (printWCs), so
-// isVisible() (on-screen only) layers activeWCs on top, while the print
-// handler layers printWCs on top instead.
+// isVisible() (built on top of this) is shared by applyFilter() (the
+// on-screen table) and the Print Report handler (the separate #print-output
+// layout) so "mirror the screen" -- Work Centers included -- can't drift
+// out of sync between the two.
 function matchesWindowAndMode(wc, startStr, currWc){{
   if(viewDays !== Infinity){{
     const cutoff = new Date();
@@ -1581,9 +1493,9 @@ document.getElementById('wc-all').addEventListener('click', ()=>{{
 }});
 
 buildSidebar();
-buildPrintList();
 buildViewFilter();
 buildScheduleMode();
+syncButtons();
 renderBarcodes();
 applyFilter();
 
