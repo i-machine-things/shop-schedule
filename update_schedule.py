@@ -671,10 +671,13 @@ body{{background:#07070f;color:#ddd;font-family:'Courier New',monospace;font-siz
 .sidebar-hdr .chev{{font-size:9px;transition:transform 0.15s}}
 .sidebar-hdr.collapsed .chev{{transform:rotate(-90deg)}}
 .hidden-section{{display:none!important}}
-#wc-all{{margin:2px 8px 6px;padding:5px 4px;background:transparent;border:1px solid #4af;
+#wc-controls{{display:flex;gap:4px;margin:2px 8px 6px}}
+#wc-all{{flex:0 0 auto;padding:5px 8px;background:transparent;border:1px solid #4af;
          color:#4af;cursor:pointer;font-family:inherit;font-size:11px;
          letter-spacing:1px;text-transform:uppercase}}
 #wc-all:hover{{background:#1a2a44}}
+#wc-select-dept{{flex:1 1 auto;min-width:0;background:#0d1a2b;border:1px solid #222;
+                  color:#888;font-family:inherit;font-size:10px;padding:4px;cursor:pointer}}
 #wc-list{{flex:1 1 auto;min-height:80px;overflow-y:auto;padding:0 8px 8px;display:flex;flex-direction:column;gap:2px}}
 .wc-btn{{padding:5px 8px;background:#0d1a2b;border:1px solid #222;color:#666;cursor:pointer;
          font-family:inherit;font-size:11px;letter-spacing:1px;text-transform:uppercase;
@@ -738,6 +741,7 @@ thead th{{position:sticky;top:0;z-index:20;background:#0d0d20;color:#7799ff;font
 [data-theme="light"] .sidebar-hdr{{color:#888}}
 [data-theme="light"] #wc-all{{border-color:#0066cc;color:#0066cc}}
 [data-theme="light"] #wc-all:hover{{background:#c0d8f0}}
+[data-theme="light"] #wc-select-dept{{background:#dde4f0;border-color:#ccc;color:#555}}
 [data-theme="light"] .wc-btn{{background:#dde4f0;border-color:#ccc;color:#555}}
 [data-theme="light"] .wc-btn.active{{background:#d0f0d8;border-color:#3a7a3a;color:#1a6020}}
 [data-theme="light"] .wc-btn:hover{{background:#c8d8f0;color:#111;border-color:#0066cc}}
@@ -848,8 +852,11 @@ thead th{{position:sticky;top:0;z-index:20;background:#0d0d20;color:#7799ff;font
 </div>
 
 <div id="sidebar">
-  <div class="sidebar-hdr" data-toggle="wc-all,wc-list">Work Centers<span class="chev">&#9662;</span></div>
-  <button id="wc-all">All</button>
+  <div class="sidebar-hdr" data-toggle="wc-controls,wc-list">Work Centers<span class="chev">&#9662;</span></div>
+  <div id="wc-controls">
+    <button id="wc-all">All</button>
+    <select id="wc-select-dept"><option value="">Dept&hellip;</option></select>
+  </div>
   <div id="wc-list"></div>
   <div class="sidebar-hdr" data-toggle="view-list">Schedule Window<span class="chev">&#9662;</span></div>
   <div id="view-list"></div>
@@ -1056,6 +1063,38 @@ function buildSidebar(){{
     btn.addEventListener('click', () => toggleWC(wc));
     list.appendChild(btn);
   }});
+
+  // Department -> its work centers, straight off the print-output sections
+  // (same source the schedule itself reads), so "select dept" always
+  // matches whatever work centers are actually on the page right now.
+  // A one-shot quick filter, not a persisted mode: picking a department
+  // narrows activeWCs down to just its work centers (like clicking a single
+  // wc-btn), then the select resets to its placeholder.
+  const deptToWCs = new Map();
+  document.querySelectorAll('#print-output .print-section').forEach(sec => {{
+    const dept = sec.dataset.dept;
+    if(!dept) return;
+    if(!deptToWCs.has(dept)) deptToWCs.set(dept, new Set());
+    deptToWCs.get(dept).add(sec.dataset.wc);
+  }});
+  const deptSelect = document.getElementById('wc-select-dept');
+  deptSelect.innerHTML = '<option value="">Dept&hellip;</option>';
+  [...deptToWCs.keys()].sort().forEach(dept => {{
+    const opt = document.createElement('option');
+    opt.value = dept;
+    opt.textContent = dept;
+    deptSelect.appendChild(opt);
+  }});
+  deptSelect.onchange = () => {{
+    const wcs = deptToWCs.get(deptSelect.value);
+    if(wcs){{
+      activeWCs.clear();
+      wcs.forEach(wc => activeWCs.add(wc));
+      syncButtons();
+      applyFilter();
+    }}
+    deptSelect.value = '';
+  }};
 }}
 
 // Code128 (subset B) barcode encoder + SVG renderer, hand-rolled rather than
