@@ -216,6 +216,8 @@ This note was created based on issues encountered with PyInstaller executables r
 
 **A `today + N` exclusive cutoff's last-included day is `today + N - 1`, not `today + N`.** `matchesWindowAndMode()`'s cutoff (`>=` exclusive) correctly caps the Schedule Window at `today + viewDays`, but `printDateRangeText()`'s "thru" label computed that same cutoff date and displayed it as if it were included -- off by one, claiming a day the filter actually excludes. CodeRabbit catch on PR #296.
 
+**Track deliberate UI-filter narrowing with an explicit intent flag, not a current-vs-previous set-size comparison.** Comparing `activeWCs.size` against the prior `allWCs.length` to infer "was this narrowed?" breaks across repeated async refreshes: if the full set later shrinks to coincidentally match the narrowed subset's size, the next refresh reads that as "everything selected" and silently re-widens it. Set a `wcFilterNarrowed`-style boolean at the actual user action (toggle/select), never re-derive it later from sizes. CodeRabbit catch on PR #299.
+
 ## Accessibility
 
 **Custom `<div>` controls need `role`, `tabindex`, a keydown handler, and `:focus-visible`.** Any `<div>` replacing a native interactive element (e.g. a drop zone) must remain keyboard-operable.
@@ -257,6 +259,8 @@ This note was created based on issues encountered with PyInstaller executables r
 **A repeating per-page heading (department/work-center name) belongs on every continuation page of a long section, not just the page where that section starts.** `paginatePrintOutput()` originally only repeated the column-header row (`<thead>`) on a section's own overflow continuation pages, matching what plain `<table>` pagination already did natively -- but a reader starting mid-list on page 3 of a long work center still needs to see *which* department/work center it is, same as page 1 shows. Fixed by cloning `.print-sec-hdr` onto every continuation chunk too (not just the first page), and reserving its height in that chunk's budget. CodeRabbit catch on PR #296.
 
 **A barcode column's width has to be sized for the longest value it will ever encode, not for its label text.** The Oper column looked plenty wide for "OP1" plus a short number, but Code128's rendered width scales directly with character count (`code128Svg(text, 1, 10)` -- 1px/module, ~11 modules/character) -- an 8+ digit `op_key` (`Job_Operation`'s real IDs grow unbounded) overflowed visibly into the Oper Desc column's text. Widened from 10% to 17% of the table, confirmed against both an 8-digit and a 10-digit op_key with room to spare. CodeRabbit catch on PR #296.
+
+**A print pipeline's filtering/prep step must run on the `beforeprint` event, not only inside the dedicated Print button's click handler.** Native printing (Ctrl+P, the browser's print menu) never fires that button's handler, so it sends `#print-output` exactly as it was last left -- unfiltered if Print was never clicked, or stale from whatever was selected last time. Move the prep (filtering, date range, totals, pagination) into its own function registered on `window.addEventListener('beforeprint', ...)`; the button's click handler then only calls `window.print()`. CodeRabbit catch on PR #299.
 
 ## Server & HTTP
 

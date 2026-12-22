@@ -1057,21 +1057,28 @@ fetch('/api/pages').then(r => r.json()).then(cfg => {{
 // WC sidebar filter
 const activeWCs = new Set();
 let allWCs = [];
+// Tracks *intent* (did the user deliberately narrow the filter), not current
+// set sizes -- comparing sizes alone breaks across repeated refreshes: if a
+// narrowed-out WC later vanishes from allWCs too, activeWCs and allWCs can
+// end up the same size by coincidence even though the user never chose
+// "everything," and a size check alone would then mistake that for an
+// all-selected session (see buildSidebar()'s pruning branch below) and
+// silently re-include that WC the moment it reappears. Set true by toggleWC()
+// and the dept quick-filter whenever they leave a strict subset active; reset
+// to false only by explicitly clicking "All".
+let wcFilterNarrowed = false;
 
 function buildSidebar(){{
-  const prevAllWCs = allWCs;
   allWCs = [...new Set(
     [...document.querySelectorAll('#wrap tbody .section-hdr')].map(tr => tr.dataset.wc).filter(Boolean)
   )];
-  // A deliberate narrowing (fewer than every WC active -- via a wc-btn, the
-  // dept quick-filter, or Print) must survive a live schedule refresh, since
-  // Print now reads activeWCs directly: wiping it back to "everything" on
-  // every poll could silently broaden an operator's narrowed print run the
-  // moment a new generation lands between selecting and clicking Print.
-  // Only reset to "everything" on first load or when nothing was narrowed to
-  // begin with, so newly-appearing WCs still default to visible/printable.
-  const wasNarrowed = prevAllWCs.length > 0 && activeWCs.size < prevAllWCs.length;
-  if(wasNarrowed){{
+  // A deliberate narrowing must survive a live schedule refresh, since Print
+  // now reads activeWCs directly: wiping it back to "everything" on every
+  // poll could silently broaden an operator's narrowed print run the moment
+  // a new generation lands between selecting and clicking Print. Only reset
+  // to "everything" on first load or when nothing was narrowed to begin
+  // with, so newly-appearing WCs still default to visible/printable.
+  if(wcFilterNarrowed){{
     for (const wc of [...activeWCs]) if (!allWCs.includes(wc)) activeWCs.delete(wc);
   }} else {{
     activeWCs.clear();
@@ -1114,6 +1121,7 @@ function buildSidebar(){{
     if(wcs){{
       activeWCs.clear();
       wcs.forEach(wc => activeWCs.add(wc));
+      wcFilterNarrowed = activeWCs.size < allWCs.length;
       syncButtons();
       applyFilter();
     }}
@@ -1364,7 +1372,12 @@ function paginatePrintOutput(printOutput, useBreaks){{
   }});
 }}
 
-document.getElementById('print-btn').addEventListener('click', () => {{
+// Registered on 'beforeprint' (not just the Print button's click handler)
+// so native printing -- Ctrl+P, the browser's own print menu -- gets the
+// same WC/window/mode filtering and fresh date range/totals/pagination as
+// clicking Print, instead of silently sending whatever #print-output was
+// last left as (unfiltered, if Print was never clicked this session).
+function preparePrintOutput(){{
   const printOutput = document.getElementById('print-output');
   clearPagination(printOutput);
   const useBreaks = pagebreakCb.checked;
@@ -1398,8 +1411,9 @@ document.getElementById('print-btn').addEventListener('click', () => {{
     if(totalEl) totalEl.textContent = anyVisible ? total.toFixed(2) : '';
   }});
   paginatePrintOutput(printOutput, useBreaks);
-  window.print();
-}});
+}}
+window.addEventListener('beforeprint', preparePrintOutput);
+document.getElementById('print-btn').addEventListener('click', () => window.print());
 
 function syncButtons(){{
   document.querySelectorAll('.wc-btn').forEach(btn => {{
@@ -1545,12 +1559,14 @@ function toggleWC(wc){{
   }} else {{
     if(activeWCs.has(wc)) activeWCs.delete(wc); else activeWCs.add(wc);
   }}
+  wcFilterNarrowed = activeWCs.size < allWCs.length;
   syncButtons();
   applyFilter();
 }}
 
 document.getElementById('wc-all').addEventListener('click', ()=>{{
   allWCs.forEach(wc => activeWCs.add(wc));
+  wcFilterNarrowed = false;
   syncButtons();
   applyFilter();
 }});
